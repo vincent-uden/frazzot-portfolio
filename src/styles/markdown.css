@@ -68,6 +68,10 @@
   margin-bottom: 0;
 }
 
+.blog-post .quote div:nth-child(2) {
+  @apply mx-2;
+}
+
 @media screen and (min-width: 768px) {
   .blog-post .split-stack {
     display: flex;
