@@ -220,6 +220,9 @@ const Admin = () => {
           />
         </td>
         <td className="font-neuo px-2 font-thin text-white">
+          {img.GalleryImage.path}
+        </td>
+        <td className="font-neuo px-2 font-thin text-white">
           {img.GalleryImage.w}
         </td>
         <td className="font-neuo px-2 font-thin text-white">
@@ -481,6 +484,9 @@ const Admin = () => {
                   </th>
                   <th className="pr-4 text-left font-gothic text-white">
                     Image Name
+                  </th>
+                  <th className="pr-4 text-left font-gothic text-white">
+                    Path
                   </th>
                   <th className="pr-4 text-left font-gothic text-white">
                     Src Width (px)
