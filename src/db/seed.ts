@@ -7,9 +7,10 @@
  *   npm run db:seed -- --dir ./path/to/csvs
  *
  * The directory must contain one CSV per table. File names are matched
- * case-insensitively while ignoring separators, so `GalleryImage.csv`,
- * `gallery_image.csv` and `gallery-image.csv` all map to the `GalleryImage`
- * table. Column names are matched case-insensitively as well.
+ * case-insensitively while ignoring separators and the Supabase `_rows` suffix,
+ * so `GalleryImage.csv`, `gallery_image.csv` and `GalleryImage_rows.csv` all map
+ * to the `GalleryImage` table. Column names are matched case-insensitively as
+ * well.
  *
  * Existing IDs are preserved because `GalleryImage.categoryId` refers to
  * `ImageCategory.id`. Rows with a missing required column abort the seed
@@ -57,8 +58,26 @@ for (const file of readdirSync(dir)) {
   csvFiles.set(normalize(file.slice(0, -4)), resolve(dir, file));
 }
 
+function findCsv(table: string): string | undefined {
+  const tableKey = normalize(table);
+
+  const exact = csvFiles.get(tableKey);
+  if (exact) {
+    return exact;
+  }
+
+  // Supabase exports are commonly named `GalleryImage_rows.csv`.
+  for (const [fileKey, file] of csvFiles) {
+    if (fileKey === `${tableKey}rows` || fileKey.startsWith(tableKey)) {
+      return file;
+    }
+  }
+
+  return undefined;
+}
+
 function readRows(table: string): Row[] {
-  const file = csvFiles.get(normalize(table));
+  const file = findCsv(table);
   if (!file) {
     console.warn(`! ${table}: no CSV found in ${dir}, skipping`);
     return [];
