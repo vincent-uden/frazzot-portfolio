@@ -29,6 +29,7 @@ const Admin = () => {
   const [filterCategory, setFilterCategory] = useState<number>(0);
   const [selectedCategory, setSelectedCategory] = useState<number>(0);
   const [uploadData, setUploadData] = useState<FileList | null>();
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [jwt, setJwt] = useState<string | null>(null);
   const [name, setName] = useState<string>("");
   const [imgS3Key, setImgS3Key] = useState<string>("");
@@ -45,7 +46,7 @@ const Admin = () => {
   const cookies = new Cookies();
 
   const { data: categories } = trpc.useQuery(["gallery.getAllCategories"]);
-  const { data: fetchedImages, refetch: refetchImgs } = trpc.useQuery(
+  const { refetch: refetchImgs } = trpc.useQuery(
     [
       "gallery.getImages",
       { categoryName: categories?.at(filterCategory)?.name ?? null },
@@ -119,7 +120,11 @@ const Admin = () => {
 
   const s3GenThmbs = trpc.useMutation(["manage.s3GenThumbnails"], {
     onSuccess: () => {
+      setUploadError(null);
       refetchImgs();
+    },
+    onError: (err) => {
+      setUploadError(err.message);
     },
   });
 
@@ -145,15 +150,19 @@ const Admin = () => {
     }
   }, [uiImageNames, images]);
 
-  const uploadS3 = async () => {
-    let file = uploadData!![0]!!;
+  const uploadS3 = async (replace = false) => {
+    const file = uploadData?.[0];
+    if (file == null) {
+      return;
+    }
+
+    setUploadError(null);
+
     let { url, contentType } = await s3ImageInsertMut.mutateAsync({
       name: `gallery/${file.name}`,
       type: file.type,
     });
 
-    // Presigned PUT: R2 does not support POST form uploads. Sending the
-    // Content-Type header here is what sets the stored object's metadata.
     const upload = await fetch(url, {
       method: "PUT",
       headers: { "Content-Type": contentType },
@@ -166,7 +175,12 @@ const Admin = () => {
         src: `gallery/${file.name}`,
         name: imageName,
         categoryId: categories?.at(selectedCategory)?.id,
+        replace,
       });
+    } else {
+      setUploadError(
+        `Upload to storage failed: HTTP ${upload.status} ${upload.statusText}`
+      );
     }
   };
 
@@ -301,7 +315,7 @@ const Admin = () => {
               color="mint"
               text="LOG IN"
               success={loginErrors.length > 0 && jwt != null}
-              onClick={(_) =>
+              onClick={() =>
                 submitLoginMut.mutate({
                   name,
                   password,
@@ -348,7 +362,7 @@ const Admin = () => {
                       className={`cursor-pointer font-gothic text-lg text-mint transition-opacity ${
                         i === selectedCategory ? "opacity-100" : "opacity-40"
                       }`}
-                      onClick={(e) => setSelectedCategory(i)}
+                      onClick={() => setSelectedCategory(i)}
                     >
                       {category.name}
                     </li>
@@ -364,8 +378,19 @@ const Admin = () => {
               color="periwinkle"
               text="UPLOAD TO S3"
               success={false}
-              onClick={(_) => uploadS3()}
+              onClick={() => uploadS3()}
             />
+            <SubmitButton
+              color="periwinkle"
+              text="RE-UPLOAD TO S3"
+              success={false}
+              onClick={() => uploadS3(true)}
+            />
+            {uploadError != null && (
+              <p className="border-2 border-red-500 p-4 font-mono text-sm text-red-400">
+                {uploadError}
+              </p>
+            )}
             <input
               className="text-input w-full border-mint/80 text-mint placeholder-mint/50 transition-colors focus:border-mint"
               type="text"
@@ -379,7 +404,7 @@ const Admin = () => {
               color="mint"
               text="FETCH S3 IMAGE URL"
               success={false}
-              onClick={async (_) => {
+              onClick={async () => {
                 refetchS3();
               }}
             />
@@ -392,7 +417,7 @@ const Admin = () => {
               color="periwinkle"
               text="Regenerate all S3 Urls"
               success={false}
-              onClick={(_) => {
+              onClick={() => {
                 var req1 = new XMLHttpRequest();
                 req1.open("GET", "/api/generateS3Urls/Gallery", false);
                 req1.send(null);
@@ -434,7 +459,7 @@ const Admin = () => {
                   className={`flex w-full cursor-pointer flex-col justify-around border-2 border-lilac transition-colors ${
                     filterCategory === i ? "bg-greyblack" : "bg-lilac"
                   }`}
-                  onClick={(e) => setFilterCategory(i)}
+                  onClick={() => setFilterCategory(i)}
                 >
                   <p
                     className={`no-ligature my-auto py-4 text-center font-stretch text-base transition-transform hover:scale-110 ${
@@ -496,8 +521,8 @@ const Admin = () => {
                     id={item.id}
                     className=""
                     element="tr"
-                    onMouseEnter={(_) => setHoveredImage(item.GalleryImage)}
-                    onMouseLeave={(_) => setHoveredImage(null)}
+                    onMouseEnter={() => setHoveredImage(item.GalleryImage)}
+                    onMouseLeave={() => setHoveredImage(null)}
                     onMouseMove={(e) => {
                       setHoveredImageX(e.clientX);
                       setHoveredImageY(e.clientY);
@@ -535,7 +560,7 @@ const Admin = () => {
               color="pastelpink"
               text="LOG OUT"
               success={loginErrors.length > 0 && jwt != null}
-              onClick={(_) => {
+              onClick={() => {
                 setJwt(null);
                 cookies.remove("session_token");
               }}
