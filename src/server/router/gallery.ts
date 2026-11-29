@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  S3Client,
-  GetObjectCommand,
-  S3ClientConfig,
-} from "@aws-sdk/client-s3";
+import { GetObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 import { createRouter } from "./context";
@@ -12,17 +8,7 @@ import { db } from "../../db/drizzle";
 
 import { galleryImages, imageCategories } from "../../db/schema";
 import { asc, eq } from "drizzle-orm";
-
-
-const s3Config: S3ClientConfig = {
-  credentials: {
-    accessKeyId: process.env.S3_ACCESS_KEY!!,
-    secretAccessKey: process.env.S3_SECRET_KEY!!,
-  },
-  region: process.env.S3_REGION!!,
-};
-
-const s3 = new S3Client(s3Config);
+import { MAX_URL_EXPIRES_IN, S3_BUCKET_NAME, s3 } from "../s3";
 
 export const galleryRouter = createRouter()
   .query("getAll", {
@@ -84,10 +70,12 @@ export const galleryRouter = createRouter()
     }),
     resolve: async ({ input }) => {
       const command = new GetObjectCommand({
-        Bucket: process.env.S3_BUCKET_NAME!!,
+        Bucket: S3_BUCKET_NAME,
         Key: input.src,
       });
-      return await getSignedUrl(s3, command, { expiresIn: 604800 });
+      return await getSignedUrl(s3, command, {
+        expiresIn: MAX_URL_EXPIRES_IN,
+      });
     },
   })
   .query("getAllS3Thumbnails", {
@@ -124,20 +112,20 @@ export const galleryRouter = createRouter()
           (imgs[i]?.urlLgExpires ?? 0) < now
         ) {
           const command = new GetObjectCommand({
-            Bucket: process.env.S3_BUCKET_NAME!!,
+            Bucket: S3_BUCKET_NAME,
             Key: `thumbnail/${imgs[i]!!.path}`,
           });
           const commandLg = new GetObjectCommand({
-            Bucket: process.env.S3_BUCKET_NAME!!,
+            Bucket: S3_BUCKET_NAME,
             Key: `thumbnail_lg/${imgs[i]!!.path}`,
           });
           const requests = {
             index: i,
             url: getSignedUrl(s3, command, {
-              expiresIn: 604800, // 7 days, which is the max
+              expiresIn: MAX_URL_EXPIRES_IN,
             }),
             urlLg: getSignedUrl(s3, commandLg, {
-              expiresIn: 604800, // 7 days, which is the max
+              expiresIn: MAX_URL_EXPIRES_IN,
             }),
           };
 

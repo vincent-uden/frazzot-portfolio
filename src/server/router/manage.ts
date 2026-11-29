@@ -3,34 +3,22 @@ import { z } from "zod";
 import path from "path";
 import * as fs from "fs";
 import * as https from "https";
-import { asc, desc, eq, gt, gte, sql } from "drizzle-orm";
-import {
-  S3Client,
-  GetObjectCommand,
-  PutObjectCommand,
-  S3ClientConfig,
-} from "@aws-sdk/client-s3";
+import { desc, eq, gt, gte, sql } from "drizzle-orm";
+import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { createPresignedPost } from "@aws-sdk/s3-presigned-post";
 
-import { AuthJwt, authenticate } from "./admin";
+import { authenticate } from "./admin";
 import { createRouter } from "./context";
 import { db } from "../../db/drizzle";
 import { galleryImages } from "../../db/schema";
 
+import { S3_BUCKET_NAME, s3 } from "../s3";
+
 const sharp = require("sharp");
 
-const s3Config: S3ClientConfig = {
-  credentials: {
-    accessKeyId: process.env.S3_ACCESS_KEY!!,
-    secretAccessKey: process.env.S3_SECRET_KEY!!,
-  },
-  region: process.env.S3_REGION!!,
-};
-
-const s3 = new S3Client(s3Config);
-
-function getSessionToken(rawHeaders: string[] | null | undefined): string | null {
+function getSessionToken(
+  rawHeaders: string[] | null | undefined
+): string | null {
   if (rawHeaders == null) {
     return null;
   }
@@ -48,7 +36,11 @@ export const manageRouter = createRouter()
     let token = getSessionToken(ctx.req?.rawHeaders);
     if (token != null && typeof token === "string") {
       let decoded = authenticate(token);
-      if (decoded.authLevel == null || decoded.authLevel > 0 || decoded.expires < new Date()) {
+      if (
+        decoded.authLevel == null ||
+        decoded.authLevel > 0 ||
+        decoded.expires < new Date()
+      ) {
         throw new TRPCError({ code: "UNAUTHORIZED" });
       }
       return next();
@@ -101,7 +93,7 @@ export const manageRouter = createRouter()
     },
   })
   .mutation("deleteAll", {
-    async resolve({}) {
+    async resolve() {
       return await db.delete(galleryImages);
     },
   })
@@ -121,14 +113,22 @@ export const manageRouter = createRouter()
       type: z.string(),
     }),
     async resolve({ input }) {
-      return await createPresignedPost(s3, {
-        Bucket: process.env.S3_BUCKET_NAME!!,
-        Key: input.name,
-        Fields: {
-          "Content-Type": input.type,
-        },
-        Conditions: [["content-length-range", 0, 100485760]],
-      });
+      // Presigned PUT rather than a POST policy, because R2 does not support
+      // POST / multipart form uploads.
+      // Content-Type is not part of the signature by default, but the client
+      // still sends it so the object is stored with the right metadata. Pass
+      // `signableHeaders: new Set(["content-type"])` below to enforce it.
+      const contentType = input.type || "application/octet-stream";
+      const url = await getSignedUrl(
+        s3,
+        new PutObjectCommand({
+          Bucket: S3_BUCKET_NAME,
+          Key: input.name,
+          ContentType: contentType,
+        }),
+        { expiresIn: 900 }
+      );
+      return { url, contentType };
     },
   })
   .mutation("s3GenThumbnails", {
@@ -139,7 +139,7 @@ export const manageRouter = createRouter()
     }),
     async resolve({ input }) {
       const command = new GetObjectCommand({
-        Bucket: process.env.S3_BUCKET_NAME!!,
+        Bucket: S3_BUCKET_NAME,
         Key: input.src,
       });
       const url = await getSignedUrl(s3, command, { expiresIn: 900 });
@@ -165,16 +165,27 @@ export const manageRouter = createRouter()
     }),
     async resolve({ input }) {
       await db.transaction(async (tx) => {
-        let img = await tx.select().from(galleryImages).where(eq(galleryImages.id, input.id));
+        let img = await tx
+          .select()
+          .from(galleryImages)
+          .where(eq(galleryImages.id, input.id));
         if (img.length > 0) {
-          await tx.update(galleryImages).set({ displayIndex: sql`${galleryImages.displayIndex} - 1` }).where(gt(galleryImages.displayIndex, img[0]!!.displayIndex));
-          await tx.update(galleryImages).set({ displayIndex: sql`${galleryImages.displayIndex} + 1` }).where(gte(galleryImages.displayIndex, input.newI));
-          await tx.update(galleryImages).set({ displayIndex: input.newI }).where(eq(galleryImages.id, img[0]!!.id));
+          await tx
+            .update(galleryImages)
+            .set({ displayIndex: sql`${galleryImages.displayIndex} - 1` })
+            .where(gt(galleryImages.displayIndex, img[0]!!.displayIndex));
+          await tx
+            .update(galleryImages)
+            .set({ displayIndex: sql`${galleryImages.displayIndex} + 1` })
+            .where(gte(galleryImages.displayIndex, input.newI));
+          await tx
+            .update(galleryImages)
+            .set({ displayIndex: input.newI })
+            .where(eq(galleryImages.id, img[0]!!.id));
         }
       });
-    }
-  })
-  ;
+    },
+  });
 
 async function convertThumbnails(
   url: string,
@@ -197,10 +208,10 @@ async function convertThumbnails(
 
       await sharp(tmpPath).resize(null, 1000).toFile(`/tmp/3${baseName}`);
 
-      let upFs = fs.createReadStream(`/tmp/1${baseName}`);
+      const upFs = fs.createReadStream(`/tmp/1${baseName}`);
 
-      let uploadParams = {
-        Bucket: process.env.S3_BUCKET_NAME!!,
+      const uploadParams = {
+        Bucket: S3_BUCKET_NAME,
         Key: `thumbnail/${baseName}`,
         Body: upFs,
       };
@@ -210,7 +221,7 @@ async function convertThumbnails(
         console.log(err);
       }
 
-      let upFs2 = fs.createReadStream(`/tmp/2${baseName}`);
+      const upFs2 = fs.createReadStream(`/tmp/2${baseName}`);
       uploadParams.Key = `thumbnail_md/${baseName}`;
       uploadParams.Body = upFs2;
       try {
@@ -219,7 +230,7 @@ async function convertThumbnails(
         console.log(err);
       }
 
-      let upFs3 = fs.createReadStream(`/tmp/3${baseName}`);
+      const upFs3 = fs.createReadStream(`/tmp/3${baseName}`);
       uploadParams.Key = `thumbnail_lg/${baseName}`;
       uploadParams.Body = upFs3;
       try {

@@ -147,19 +147,17 @@ const Admin = () => {
 
   const uploadS3 = async () => {
     let file = uploadData!![0]!!;
-    let { url, fields } = await s3ImageInsertMut.mutateAsync({
+    let { url, contentType } = await s3ImageInsertMut.mutateAsync({
       name: `gallery/${file.name}`,
       type: file.type,
     });
 
-    const formData = new FormData();
-    Object.entries({ ...fields, file }).forEach(([key, value]) => {
-      formData.append(key, value as unknown as string);
-    });
-
+    // Presigned PUT: R2 does not support POST form uploads. Sending the
+    // Content-Type header here is what sets the stored object's metadata.
     const upload = await fetch(url, {
-      method: "POST",
-      body: formData,
+      method: "PUT",
+      headers: { "Content-Type": contentType },
+      body: file,
     });
 
     if (upload.ok) {
