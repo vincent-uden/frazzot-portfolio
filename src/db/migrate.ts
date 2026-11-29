@@ -1,18 +1,31 @@
-// run with "npx tsno src/db/migrate.ts"
-import { drizzle } from "drizzle-orm/postgres-js";
-import { migrate } from "drizzle-orm/postgres-js/migrator";
-import postgres from "postgres";
-import dotenv from "dotenv";
-import { sessionTokens } from "./schema";
+// Run with "npm run db:migrate" (drizzle-kit) or "npx tsx src/db/migrate.ts"
+// (programmatic migrator). Applies the SQL files in ./drizzle to the database
+// configured in .env.
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import { migrate } from "drizzle-orm/libsql/migrator";
+import "dotenv/config";
 
-dotenv.config();
+if (!process.env.TURSO_DATABASE_URL) {
+  throw new Error("TURSO_DATABASE_URL is not set");
+}
 
-const connectionString = process.env.DATABASE_URL;
-const sql = postgres(connectionString!!, { max: 1 });
-const db = drizzle(sql, { logger: true });
+const client = createClient({
+  url: process.env.TURSO_DATABASE_URL,
+  authToken: process.env.TURSO_AUTH_TOKEN,
+});
+const db = drizzle(client);
 
-console.log(await db.select().from(sessionTokens));
+async function main(): Promise<void> {
+  await migrate(db, { migrationsFolder: "drizzle" });
+  console.log("Migration complete");
+}
 
-await migrate(db, { migrationsFolder: "drizzle" });
-
-console.log("Migration Complete");
+main()
+  .catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    client.close();
+  });

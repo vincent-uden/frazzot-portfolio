@@ -3,7 +3,7 @@ import Head from "next/head";
 
 import { trpc } from "../utils/trpc";
 import Carousel from "../components/Carousel";
-import { GalleryImage } from "../db/schema";
+import type { GalleryImage } from "../db/schema";
 import { useAnalytics } from "../utils/useAnalytics";
 import { IoChevronBackSharp, IoChevronForwardSharp } from "react-icons/io5";
 import { useSwipeable } from "react-swipeable";
@@ -285,7 +285,11 @@ const Gallery = () => {
         </div>
       </div>
       <div className="h-40 w-screen overflow-y-hidden bg-pattern-holo-short bg-[length:1090px_220px] bg-bottom bg-repeat-x px-[20%] pt-12 md:bg-[length:1920px_330px] lg:h-72"></div>
-      <ImageDialog images={images} openImage={openImage} setOpenImage={setOpenImage} />
+      <ImageDialog
+        images={images}
+        openImage={openImage}
+        setOpenImage={setOpenImage}
+      />
     </>
   );
 };

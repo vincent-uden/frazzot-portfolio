@@ -1,30 +1,22 @@
-import { drizzle } from "drizzle-orm/postgres-js";
-import postgres from "postgres";
-import dotenv from "dotenv";
-import {
-  ImageCategory,
-  galleryImages,
-  imageCategories,
-} from "./schema";
+import { createClient } from "@libsql/client";
+import { drizzle } from "drizzle-orm/libsql";
+import "dotenv/config";
+import { type ImageCategory, galleryImages, imageCategories } from "./schema";
 import { eq } from "drizzle-orm";
-import { exit } from "process";
 
-dotenv.config();
-
-const connectionString = process.env.DATABASE_URL;
-const sql = postgres(connectionString!!, { max: 1 });
-const db = drizzle(sql, { logger: true });
-
-let categories = await db.select().from(imageCategories);
-if (categories == null) {
-  exit(1);
+if (!process.env.TURSO_DATABASE_URL) {
+  throw new Error("TURSO_DATABASE_URL is not set");
 }
-categories = categories!!;
-console.log(categories);
+
+const client = createClient({
+  url: process.env.TURSO_DATABASE_URL,
+  authToken: process.env.TURSO_AUTH_TOKEN,
+});
+const db = drizzle(client, { logger: true });
 
 async function generateNewDisplayOrder(category: ImageCategory) {
   console.log("Updating: ", category.name);
-  let out = await db
+  const out = await db
     .select()
     .from(galleryImages)
     .where(eq(galleryImages.categoryId, category.id))
@@ -32,11 +24,12 @@ async function generateNewDisplayOrder(category: ImageCategory) {
 
   await db.transaction(async (tx) => {
     for (let i = 0; i < out.length; i++) {
-      if (out[i] != null) {
+      const image = out[i];
+      if (image != null) {
         await tx
           .update(galleryImages)
           .set({ displayIndex: i })
-          .where(eq(galleryImages.id, out[i]!!.id));
+          .where(eq(galleryImages.id, image.id));
       }
     }
   });
@@ -44,6 +37,20 @@ async function generateNewDisplayOrder(category: ImageCategory) {
   return out;
 }
 
-for (const category of categories) {
-  await generateNewDisplayOrder(category);
+async function main(): Promise<void> {
+  const categories = await db.select().from(imageCategories);
+  console.log(categories);
+
+  for (const category of categories) {
+    await generateNewDisplayOrder(category);
+  }
 }
+
+main()
+  .catch((error: unknown) => {
+    console.error(error);
+    process.exitCode = 1;
+  })
+  .finally(() => {
+    client.close();
+  });

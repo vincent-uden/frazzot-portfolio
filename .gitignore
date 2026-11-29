@@ -44,3 +44,5 @@ public/thumbnail_lg
 
 .vscode
 .env
+data
+*.tsbuildinfo

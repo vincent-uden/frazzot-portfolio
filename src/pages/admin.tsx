@@ -6,7 +6,7 @@ import InputLabel from "../components/InputLabel";
 import { EmailError } from "../utils/errortypes";
 import SubmitButton from "../components/SubmitButton";
 import Head from "next/head";
-import { GalleryImage, ImageCategory } from "../db/schema";
+import type { GalleryImage, ImageCategory } from "../db/schema";
 import { useAnalytics } from "../utils/useAnalytics";
 import { SortableList } from "../components/SortableList";
 import { DragHandle, SortableItem } from "../components/SortableItem";
@@ -123,8 +123,10 @@ const Admin = () => {
     },
   });
 
-  const moveImageDisplayIndex = trpc.useMutation(["manage.moveImageDisplayOrder"], {
-  });
+  const moveImageDisplayIndex = trpc.useMutation(
+    ["manage.moveImageDisplayOrder"],
+    {}
+  );
 
   const deleteById = useCallback((id: string) => {
     imageDeleteOneMut.mutate({
@@ -484,7 +486,10 @@ const Admin = () => {
                   setDraggingRow(false);
                   if (newI != null && i != null) {
                     if (images[i] != null) {
-                      moveImageDisplayIndex.mutate({ id: images[i]!!.id, newI });
+                      moveImageDisplayIndex.mutate({
+                        id: images[i]!!.id,
+                        newI,
+                      });
                     }
                   }
                 }}

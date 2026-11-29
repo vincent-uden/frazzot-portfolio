@@ -1,12 +1,12 @@
 {
-  "version": "5",
-  "dialect": "pg",
+  "version": "7",
+  "dialect": "sqlite",
   "entries": [
     {
       "idx": 0,
-      "version": "5",
-      "when": 1695036069220,
-      "tag": "0000_concerned_valeria_richards",
+      "version": "6",
+      "when": 1795965162451,
+      "tag": "0000_light_shocker",
       "breakpoints": true
     }
   ]

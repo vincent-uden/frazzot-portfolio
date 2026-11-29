@@ -1,94 +1,87 @@
+import { randomUUID } from "node:crypto";
+import { sql } from "drizzle-orm";
 import {
-  pgTable,
-  text,
   integer,
-  timestamp,
+  sqliteTable,
+  text,
   uniqueIndex,
-  uuid,
-} from "drizzle-orm/pg-core";
+} from "drizzle-orm/sqlite-core";
 
-import { InferModel, sql } from "drizzle-orm";
+/**
+ * IDs are stored as UUID strings in a text column. SQLite/libSQL has no native
+ * uuid type or `gen_random_uuid()`, so new rows get their UUID generated in
+ * JavaScript when the id is omitted. IDs imported from the old database keep
+ * their original values.
+ */
+const uuid = (name: string) =>
+  text(name)
+    .primaryKey()
+    .$defaultFn(() => randomUUID());
 
-export const galleryImages = pgTable("GalleryImage", {
-  id: uuid("id").defaultRandom().primaryKey(),
+/** SQLite has no timestamp type; store unix seconds and map to/from Date. */
+const timestamp = (name: string) =>
+  integer(name, { mode: "timestamp" })
+    .default(sql`(unixepoch())`)
+    .notNull();
+
+export const galleryImages = sqliteTable("GalleryImage", {
+  id: uuid("id"),
   name: text("name").notNull(),
   path: text("path").notNull(),
   w: integer("w").notNull(),
   h: integer("h").notNull(),
   thmb_w: integer("thmb_w").notNull(),
   thmb_h: integer("thmb_h").notNull(),
-  createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
-    .defaultNow()
-    .notNull(),
-  categoryId: uuid("categoryId").references(() => imageCategories.id, {
+  createdAt: timestamp("createdAt"),
+  categoryId: text("categoryId").references(() => imageCategories.id, {
     onDelete: "cascade",
     onUpdate: "cascade",
   }),
   url: text("url"),
-  urlExpires: timestamp("urlExpires", { precision: 3, mode: "date" })
-    .defaultNow()
-    .notNull(),
+  urlExpires: timestamp("urlExpires"),
   urlLg: text("urlLg"),
-  urlLgExpires: timestamp("urlLgExpires", { precision: 3, mode: "date" })
-    .defaultNow()
-    .notNull(),
+  urlLgExpires: timestamp("urlLgExpires"),
   displayIndex: integer("displayIndex").default(0).notNull(),
 });
 
-export const adminPasswords = pgTable(
+export const adminPasswords = sqliteTable(
   "AdminPassword",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id"),
     name: text("name").notNull(),
     hash: text("hash").notNull(),
   },
-  (table) => {
-    return {
-      name_key: uniqueIndex("AdminPassword_name_key").on(table.name),
-    };
-  }
+  (table) => [uniqueIndex("AdminPassword_name_key").on(table.name)]
 );
 
-export const imageCategories = pgTable(
+export const imageCategories = sqliteTable(
   "ImageCategory",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id"),
     name: text("name").notNull(),
   },
-  (table) => {
-    return {
-      name_key: uniqueIndex("ImageCategory_name_key").on(table.name),
-    };
-  }
+  (table) => [uniqueIndex("ImageCategory_name_key").on(table.name)]
 );
 
-export const sessionTokens = pgTable(
+export const sessionTokens = sqliteTable(
   "SessionToken",
   {
-    id: uuid("id").defaultRandom().primaryKey(),
+    id: uuid("id"),
     token: text("token").notNull(),
-    expires: timestamp("expires", { precision: 3, mode: "date" })
-      .defaultNow()
-      .notNull(),
+    expires: timestamp("expires"),
   },
-  (table) => {
-    return {
-      token_key: uniqueIndex("SessionToken_token_key").on(table.token),
-    };
-  }
+  (table) => [uniqueIndex("SessionToken_token_key").on(table.token)]
 );
 
-export const blogLikes = pgTable("BlogLikes", {
-  id: uuid("id").defaultRandom().primaryKey(),
+export const blogLikes = sqliteTable("BlogLikes", {
+  id: uuid("id"),
   fingerprint: text("fingerprint").notNull(),
   blogPost: text("blogPost").notNull(),
-  createdAt: timestamp("createdAt", { precision: 3, mode: "date" })
-    .defaultNow()
-    .notNull(),
+  createdAt: timestamp("createdAt"),
 });
 
-export type GalleryImage = InferModel<typeof galleryImages>;
-export type AdminPassword = InferModel<typeof adminPasswords>;
-export type ImageCategory = InferModel<typeof imageCategories>;
-export type SessionToken = InferModel<typeof sessionTokens>;
-export type BlogLike = InferModel<typeof blogLikes>;
+export type GalleryImage = typeof galleryImages.$inferSelect;
+export type AdminPassword = typeof adminPasswords.$inferSelect;
+export type ImageCategory = typeof imageCategories.$inferSelect;
+export type SessionToken = typeof sessionTokens.$inferSelect;
+export type BlogLike = typeof blogLikes.$inferSelect;
