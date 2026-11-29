@@ -103,6 +103,7 @@ function randomFakeImages(amount: number): GalleryImage[] {
       urlLg: null,
       urlLgExpires: new Date(),
       displayIndex: 0,
+      cloudflareUrl: null,
     };
     output.push(img);
   }
