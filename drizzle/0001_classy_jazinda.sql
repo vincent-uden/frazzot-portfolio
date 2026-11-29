@@ -1,0 +1,1 @@
+ALTER TABLE `GalleryImage` ADD `cloudflareUrl` text;

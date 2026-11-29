@@ -42,6 +42,7 @@ export const galleryImages = sqliteTable("GalleryImage", {
   urlLg: text("urlLg"),
   urlLgExpires: timestamp("urlLgExpires"),
   displayIndex: integer("displayIndex").default(0).notNull(),
+  cloudflareUrl: text("cloudflareUrl"),
 });
 
 export const adminPasswords = sqliteTable(
